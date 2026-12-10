@@ -186,3 +186,74 @@ Creamos y confirmamos la orden **`WH/RO/00001`** para **Carlos Pons** (diagnóst
 | **Plan contable genérico** | Al inicializar con `-i base`, la empresa no tiene país; si se instala Facturación antes, no carga el plan español. | Configurar primero la empresa con país **España** e instalar Facturación en primer lugar (`l10n_es`). |
 | **Sin servidor SMTP en local** | Odoo no puede enviar correos de invitación para definir contraseñas de usuarios. | Asignar contraseñas manualmente desde *Ajustes → Usuarios → Acción → Cambiar contraseña* (quitando el filtro *Usuarios internos* para ver al usuario Portal). |
 | **Trabajo en grupo sobre una BD** | La configuración de Odoo vive en PostgreSQL, no en archivos fusionables con Git. | Trabajar sobre un servidor compartido en red local (`http://IP:8069`) y, en remoto, por turnos mediante el backup del apartado 4. |
+
+---
+
+## 8. Catálogo, inventario, compras y facturación
+
+Ciclo comercial completo (**proveedores → catálogo → tarifa VIP → venta → entrega con nº de serie → reposición → factura y cobro**), ejecutando cada paso con su rol correspondiente para dejar trazabilidad en el *chatter*:
+- **`tecnico@retrofix.es`:** proveedores, catálogo, stock inicial, números de serie, regla de reabastecimiento, albarán de salida y compra.
+- **`comercial@retrofix.es`:** clientes, tarifa VIP, presupuesto, pedido de venta y borrador de factura.
+- **`contable@retrofix.es`:** validación de la factura y registro del cobro.
+
+### 8.1 Proveedores, catálogo y regla de reabastecimiento
+
+Se dieron de alta **3 proveedores** españoles (con NIF válido para pasar la validación `base_vat`):
+- **Recambios Electrónicos Baleares S.L.** (Palma, `ESB57001125`) — mandos, cables, memory cards y limpieza.
+- **Distribuciones Videojuegos Levante S.L.** (Barcelona, `ESB08003345`) — Game Boy Color, PS2 Slim y Mega Drive II.
+- **EuroConsole Parts S.L.** (Madrid, `ESB28005569`) — SNES, Nintendo 64 y fundas.
+
+Catálogo de **10 productos** (tipo *Bienes*, con *Rastrear inventario*, foto, proveedor y coste):
+
+| Producto | Venta | Coste | Stock inicial | Configuración avanzada |
+|---|---|---|---|---|
+| Nintendo Game Boy Color (CGB-001) | 89,90 € | 45,00 € | 4 | Variantes `Estado` (Suelta / Como nueva +20 € / En caja +40 €) + nº serie `CGB-001`…`004` |
+| Sony PlayStation 2 Slim (SCPH-70004) | 99,00 € | 50,00 € | 5 | Nº serie `PS2-70004-01`…`05` |
+| Super Nintendo (SNES PAL) | 129,00 € | 65,00 € | 3 | Variantes `Edición` (1 mando / Pack 2 mandos +25 €) + nº serie `SNES-PAL-01`…`03` |
+| Nintendo 64 (NUS-001 PAL) | 115,00 € | 60,00 € | 3 | Nº serie `N64-PAL-01`…`03` |
+| Sega Mega Drive II (MK-1631-50) | 85,00 € | 40,00 € | 4 | Por cantidad |
+| Mando Sony DualShock 2 (SCPH-10010) | 29,90 € | 12,00 € | 3 | **Regla de reabastecimiento** (mín. 2 / máx. 6 → comprar a Recambios Baleares) |
+| Cable RGB Scart Blindado | 18,50 € | 6,00 € | 15 | Por cantidad |
+| Memory Card Sony PS2 8MB | 14,90 € | 5,00 € | 12 | Por cantidad |
+| Funda Rígida Game Boy / Color | 12,90 € | 4,00 € | 20 | Por cantidad |
+| Alcohol Isopropílico 99,9% + Kit Limpieza | 9,90 € | 3,00 € | 25 | Por cantidad |
+
+![Catálogo de productos con fotos, variantes y stock](docs/capturas/catalogo.png)
+
+### 8.2 Clientes, tarifa VIP y flujo de venta completo
+
+Se crearon 4 clientes (`Laura Martorell`, `Marc Riera`, `Sofía Seguí` y `Associació Retro Mallorca`, NIF `ESG07123458`) y la lista de precios **`Socios Retro Mallorca (10% dto.)`**, asignada a la asociación.
+
+1. **Venta (`comercial@retrofix.es`):** presupuesto para `Associació Retro Mallorca` con 1 × PS2 Slim (89,10 €) y 2 × DualShock 2 (26,91 €/ud). Base 142,92 € + IVA 21 % = **172,93 €** → confirmado como **`S00001`**.
+2. **Entrega con trazabilidad (`tecnico@retrofix.es`):** se valida **`WH/OUT/00001`** asignando el número de serie **`PS2-70004-01`** a la PS2. El stock del mando baja de 3 a 1 (por debajo del mínimo de 2).
+3. **Reposición automática (`tecnico@retrofix.es`):** desde *Reposición* Odoo propone pedir 5 uds → se genera **`P00001`** (72,60 € con IVA) a Recambios Electrónicos Baleares y se valida la recepción **`WH/IN/00001`**, volviendo a 6 uds.
+4. **Factura y cobro (`comercial@retrofix.es` → `contable@retrofix.es`):** el comercial crea el borrador y el contable valida **`INV/2026/00001`** (IVA 21% B) y registra el cobro de 172,93 € (*Pagada*, 0,00 € pendientes).
+
+| Documento | Referencia | Responsable | Estado final |
+|---|---|---|---|
+| Pedido de venta | `S00001` | Comercial | Pedido de venta |
+| Albarán de salida | `WH/OUT/00001` | Técnico | Hecho |
+| Pedido de compra / Recepción | `P00001` / `WH/IN/00001` | Técnico | Confirmado / Hecho |
+| Factura | `INV/2026/00001` | Comercial (borrador) → Contable (validación y cobro) | Pagada |
+
+<table>
+  <tr>
+    <td><img src="docs/capturas/entrega.png" alt="Albarán validado con número de serie"></td>
+    <td><img src="docs/capturas/compra.png" alt="Pedido de compra generado por reposición"></td>
+  </tr>
+  <tr>
+    <td><em>Entrega WH/OUT/00001 con número de serie PS2-70004-01.</em></td>
+    <td><em>Compra P00001 disparada por la regla de reabastecimiento.</em></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td><img src="docs/capturas/factura.png" alt="Factura con IVA 21 % pagada"></td>
+    <td><img src="docs/capturas/historial-factura.png" alt="Historial de la factura con los dos roles"></td>
+  </tr>
+  <tr>
+    <td><em>Factura INV/2026/00001 con IVA 21 % en estado Pagado.</em></td>
+    <td><em>Chatter: borrador creado por Comercial, validado y cobrado por Contable.</em></td>
+  </tr>
+</table>
